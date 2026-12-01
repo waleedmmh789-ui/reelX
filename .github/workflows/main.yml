@@ -15,7 +15,23 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.27.4', channel: stable, cache: true }
 
+      - name: Locate project (يفك الزيب تلقائياً لو مرفوع كما هو)
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -1 || true)
+          if [ ! -f pubspec.yaml ] && [ ! -f _app/pubspec.yaml ] && [ -n "$ZIP" ]; then
+            mkdir -p _app && unzip -oq "$ZIP" -d _app
+          fi
+          if [ -f pubspec.yaml ]; then D=.
+          else
+            P=$(find . -name pubspec.yaml -not -path './.git/*' | head -1)
+            [ -n "$P" ] || { echo "pubspec.yaml مش موجود في المستودع"; exit 1; }
+            D=$(dirname "$P")
+          fi
+          echo "APP_DIR=$D" >> $GITHUB_ENV
+          echo "Project dir: $D"
+
       - name: Ensure fonts
+        working-directory: ${{ env.APP_DIR }}
         run: |
           mkdir -p assets/fonts
           URL="https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
@@ -23,12 +39,14 @@ jobs:
           [ -f assets/fonts/Cairo-Bold.ttf ] || cp assets/fonts/Cairo-Regular.ttf assets/fonts/Cairo-Bold.ttf
 
       - name: Generate and patch Android
+        working-directory: ${{ env.APP_DIR }}
         run: |
           rm -rf android
           flutter create . --platforms=android --org com.reelx --project-name reelx
           python3 tools/patch_android.py
 
       - name: Auto Bump Version
+        working-directory: ${{ env.APP_DIR }}
         run: |
           python3 - <<'PY'
           import re
@@ -40,6 +58,7 @@ jobs:
           PY
 
       - name: Setup signing
+        working-directory: ${{ env.APP_DIR }}
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -49,18 +68,21 @@ jobs:
               "${{ secrets.KEYSTORE_PASSWORD }}" "${{ secrets.KEY_PASSWORD }}" "${{ secrets.KEY_ALIAS }}" > android/key.properties
           fi
 
-      - run: flutter pub get
-      - run: flutter build appbundle --release
+      - name: Build AAB
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          flutter pub get
+          flutter build appbundle --release
 
       - name: Commit bumped version
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add pubspec.yaml
+          git add "$APP_DIR/pubspec.yaml"
           git commit -m "chore: bump build number [skip ci]" || true
           git push || true
 
       - uses: actions/upload-artifact@v4
         with:
           name: reelx-aab
-          path: build/app/outputs/bundle/release/app-release.aab
+          path: ${{ env.APP_DIR }}/build/app/outputs/bundle/release/app-release.aab
