@@ -28,6 +28,8 @@ jobs:
           rm -rf lib android pubspec.yaml reelx_v2.zip home_screen.dart video_service.dart patch_android.py tmp_unzip lib.bak
           flutter create . --platforms=android --org com.reelx --project-name reelx
           sed -i 's/minSdk = 21/minSdk = 24/g' android/app/build.gradle.kts
+          sed -i 's/applicationId = "com.reelx.reelx"/applicationId = "com.reelx.videomaker"/g' android/app/build.gradle.kts
+          grep -n "minSdk\|applicationId" android/app/build.gradle.kts
 
       - name: Write clean main.dart
         run: |
@@ -76,7 +78,7 @@ jobs:
           dependencies:
             flutter:
               sdk: flutter
-            ffmpeg_kit_flutter_new: ^6.0.2
+            ffmpeg_kit_flutter_new: ^4.6.8
             image_picker: ^1.1.2
             file_picker: ^8.1.2
             path_provider: ^2.1.2
@@ -88,14 +90,6 @@ jobs:
           flutter:
             uses-material-design: true
           EOF
+          cat pubspec.yaml
 
-      - run: flutter pub get
-      - run: flutter analyze || true
-
-      - name: Build AAB
-        run: flutter build appbundle --release
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: reelx-aab
-          path: build/app/outputs/bundle/release/app-release.aab
+      -
