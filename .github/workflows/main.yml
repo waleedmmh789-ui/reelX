@@ -17,6 +17,27 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Unzip project
+        run: |
+          unzip -o reelx_v2.zip -d temp_unzip
+          ls -R temp_unzip | head -n 100
+
+      - name: Create Flutter structure
+        run: |
+          flutter create . --platforms=android --org com.reelx --project-name reelx
+          # انقل ملفات المشروع من الـ ZIP للمكان الصح
+          cp -r temp_unzip/* . 2>/dev/null || true
+          # لو الملفات جوه مجلد واحد جوه الـ ZIP
+          find temp_unzip -name "home_screen.dart" -exec cp {} lib/ \; 2>/dev/null || true
+          find temp_unzip -name "video_service.dart" -exec cp {} lib/ \; 2>/dev/null || true
+          find temp_unzip -name "main.dart" -exec cp {} lib/ \; 2>/dev/null || true
+          ls -R lib
+
+      - name: Patch Android
+        run: |
+          if [ -f "tools/patch_android.py" ]; then python3 tools/patch_android.py; fi
+          if [ -f "patch_android.py" ]; then python3 patch_android.py; fi
+
       - run: flutter pub get
 
       - name: Build AAB
