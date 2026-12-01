@@ -17,16 +17,19 @@ jobs:
 
       - name: Locate project
         run: |
-          ZIP=$(ls *.zip 2>/dev/null | head -1 || true)
-          if [ ! -f pubspec.yaml ] && [ ! -f _app/pubspec.yaml ] && [ -n "$ZIP" ]; then
-            mkdir -p _app && unzip -oq "$ZIP" -d _app
+          ZIP=$(ls *.zip 2>/dev/null | sort | tail -1 || true)
+          if [ ! -f pubspec.yaml ] && [ -n "$ZIP" ]; then
+            rm -rf _app && mkdir -p _app && unzip -oq "$ZIP" -d _app
+            echo "Unzipped $ZIP"
           fi
           if [ -f pubspec.yaml ]; then D=.
+          elif [ -f _app/pubspec.yaml ]; then D=_app
           else
             P=$(find . -name pubspec.yaml -not -path './.git/*' | head -1)
             [ -n "$P" ] || { echo "pubspec.yaml not found"; exit 1; }
             D=$(dirname "$P")
           fi
+          [ -f "$D/tools/patch_android.py" ] || { echo "tools/patch_android.py مفقود: ارفع reelx_v2.zip الأحدث أو فك المشروع في جذر المستودع"; exit 1; }
           echo "APP_DIR=$D" >> $GITHUB_ENV
 
       - name: Ensure fonts
@@ -67,7 +70,7 @@ jobs:
               "${{ secrets.KEYSTORE_PASSWORD }}" "${{ secrets.KEY_PASSWORD }}" "${{ secrets.KEY_ALIAS }}" > android/key.properties
           fi
 
-      - name: Build AAB and APK
+      - name: Build AAB
         working-directory: ${{ env.APP_DIR }}
         run: |
           flutter pub get
@@ -76,6 +79,7 @@ jobs:
           flutter build apk --release
 
       - name: Commit bumped version
+        if: env.APP_DIR == '.'
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
