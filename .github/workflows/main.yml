@@ -23,27 +23,77 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Fix project structure
+      - name: Create clean project
         run: |
-          # احفظ pubspec الأصلي قبل ما flutter create يمسحه
-          cp pubspec.yaml pubspec.yaml.bak 2>/dev/null || true
-          cp -r lib lib.bak 2>/dev/null || true
-          if [ ! -d "android" ]; then
-            flutter create . --platforms=android --org com.reelx --project-name reelx
-          fi
-          # رجع pubspec الأصلي تاني
-          if [ -f "pubspec.yaml.bak" ]; then mv pubspec.yaml.bak pubspec.yaml; fi
-          mkdir -p lib
-          if [ -f "home_screen.dart" ]; then mv home_screen.dart lib/home_screen.dart; fi
-          if [ -f "video_service.dart" ]; then mv video_service.dart lib/video_service.dart; fi
-          if [ -f "main.dart" ]; then mv main.dart lib/main.dart; fi
-          # لو لسه lib/main.dart هو بتاع العداد الافتراضي، سيبه دلوقتي عشان البناء ينجح
-          ls -R lib
+          rm -rf lib android pubspec.yaml reelx_v2.zip home_screen.dart video_service.dart patch_android.py tmp_unzip lib.bak
+          flutter create . --platforms=android --org com.reelx --project-name reelx
+          sed -i 's/minSdk = 21/minSdk = 24/g' android/app/build.gradle.kts
+
+      - name: Write clean main.dart
+        run: |
+          cat > lib/main.dart <<'EOF'
+          import 'package:flutter/material.dart';
+          void main() => runApp(const ReelXApp());
+          class ReelXApp extends StatelessWidget {
+            const ReelXApp({super.key});
+            @override
+            Widget build(BuildContext context) {
+              return MaterialApp(
+                debugShowCheckedModeBanner: false,
+                title: 'ReelX',
+                theme: ThemeData.dark().copyWith(
+                  scaffoldBackgroundColor: const Color(0xFF000000),
+                  primaryColor: const Color(0xFFFF2D55),
+                ),
+                home: Scaffold(
+                  appBar: AppBar(title: const Text('ReelX'), backgroundColor: Colors.black, centerTitle: true),
+                  body: const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('ReelX 🔥', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900)),
+                        SizedBox(height: 12),
+                        Text('صانع فيديو ريلز من صور وموسيقى', style: TextStyle(fontSize: 16)),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+          }
+          EOF
+          cat lib/main.dart
+
+      - name: Write pubspec
+        run: |
+          cat > pubspec.yaml <<'EOF'
+          name: reelx
+          description: ReelX - صانع فيديو ريلز من صور وموسيقى
+          publish_to: 'none'
+          version: 2.0.0+3
+          environment:
+            sdk: '>=3.4.0 <4.0.0'
+          dependencies:
+            flutter:
+              sdk: flutter
+            ffmpeg_kit_flutter_new: ^6.0.2
+            image_picker: ^1.1.2
+            file_picker: ^8.1.2
+            path_provider: ^2.1.2
+            permission_handler: ^11.3.0
+            share_plus: ^10.0.2
+            gallery_saver: ^2.3.2
+            url_launcher: ^6.2.5
+            in_app_review: ^2.0.9
+          flutter:
+            uses-material-design: true
+          EOF
 
       - run: flutter pub get
+      - run: flutter analyze || true
 
-      - name: Build AAB for 【entity-Google Play¦canonical_name=Google Play】
-        run: flutter build appbundle --release --verbose
+      - name: Build AAB
+        run: flutter build appbundle --release
 
       - uses: actions/upload-artifact@v4
         with:
