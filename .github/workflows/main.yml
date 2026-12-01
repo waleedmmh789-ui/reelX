@@ -8,26 +8,42 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.35.0'
           channel: 'stable'
           cache: true
 
-      - name: Get packages
-        run: flutter pub get
+      - name: Fix project structure
+        run: |
+          # 1. اعمل بنية فلاتر لو مش موجودة
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --org com.reelx --project-name reelx
+          fi
+          # 2. اعمل مجلد lib وانقل الملفات اللي في الأصل جواه
+          mkdir -p lib
+          if [ -f "home_screen.dart" ]; then mv home_screen.dart lib/home_screen.dart; fi
+          if [ -f "video_service.dart" ]; then mv video_service.dart lib/video_service.dart; fi
+          if [ -f "main.dart" ]; then mv main.dart lib/main.dart; fi
+          # 3. لو لسه مفيش main.dart، اعمله من الـ ZIP أو من الملفات الموجودة
+          if [ -f "reelx_v2.zip" ]; then
+            unzip -o reelx_v2.zip -d tmp_unzip
+            find tmp_unzip -name "main.dart" -exec cp {} lib/main.dart \;
+            find tmp_unzip -name "home_screen.dart" -exec cp {} lib/home_screen.dart \;
+            find tmp_unzip -name "video_service.dart" -exec cp {} lib/video_service.dart \;
+          fi
+          ls -R lib
+          ls android/app/src/main/AndroidManifest.xml || echo "no android manifest"
+
+      - run: flutter pub get
 
       - name: Build AAB for Google Play
         run: flutter build appbundle --release
 
-      - name: Upload AAB
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: reelx-aab
           path: build/app/outputs/bundle/release/app-release.aab
